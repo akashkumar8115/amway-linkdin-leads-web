@@ -246,7 +246,7 @@ export default function Home() {
       <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm"><span className={`h-2.5 w-2.5 rounded-full ${apiState === "online" ? "bg-emerald-400" : apiState === "offline" ? "bg-rose-400" : "bg-amber-300"}`} />API {apiState}<button onClick={() => void loadBase()} className="ml-2 text-cyan-300">Refresh</button></div>
     </header>
     <nav className="dashboard-nav" aria-label="Dashboard navigation">
-      <a href="#overview">Overview</a><a href="#workspace">Workspaces</a><a href="#campaigns">Campaigns</a><a href="#contacts">Contact CRM</a><a href="#workbook">Workbook</a>
+      <a href="#overview">Overview</a><a href="#workspace">Workspaces</a><a href="#campaigns">Campaigns</a><a href="#contacts">Contact CRM</a><a href="#workbook">Workbook</a><a href="/outreach">Outreach</a><a href="/docs/crm">CRM Guide</a>
     </nav>
     {notice && <div role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">{notice}</div>}
     <section id="overview" className="grid gap-4 sm:grid-cols-3">
