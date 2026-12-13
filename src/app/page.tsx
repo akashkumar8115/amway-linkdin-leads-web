@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
+type ApiHealth = { status: "ok"; service: string; version: string };
 type Workspace = { id: string; name: string; description: string; status: string };
 type Account = { id: string; workspace_id: string; label: string; platform: string; profile_identifier: string; status: string };
 type Campaign = { id: string; name: string; objective: string; status: string; daily_review_target: number };
@@ -75,8 +76,8 @@ export default function Home() {
 
   const loadBase = useCallback(async () => {
     try {
-      const [health, ws] = await Promise.all([request<boolean>("/health"), request<Workspace[]>("/api/v1/workspaces")]);
-      if (!health) throw new Error("API unavailable");
+      const [health, ws] = await Promise.all([request<ApiHealth>("/health"), request<Workspace[]>("/api/v1/workspaces")]);
+      if (health?.status !== "ok") throw new Error("API unavailable");
       const list = ws ?? [];
       setWorkspaces(list);
       setWorkspaceId((current) => current && list.some((w) => w.id === current) ? current : (list[0]?.id ?? ""));
