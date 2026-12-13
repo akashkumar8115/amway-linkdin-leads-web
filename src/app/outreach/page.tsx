@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import Link from "next/link";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
@@ -90,7 +91,7 @@ export default function OutreachPage() {
     finally { setBusy(false); }
   }
 
-  async function createDraft(event: React.FormEvent<HTMLFormElement>) {
+  async function createDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!campaignId || !contactId || !body.trim()) return;
     setBusy(true);
@@ -112,11 +113,6 @@ export default function OutreachPage() {
     } catch (error) { setNotice(error instanceof Error ? error.message : "Draft update failed."); }
     finally { setBusy(false); }
   }
-
-  const activeContacts = contacts.filter((person) => {
-    const selected = campaigns.find((item) => item.id === campaignId);
-    return Boolean(selected) && (person as Contact & { campaign_id?: string }).campaign_id === campaignId;
-  });
 
   return <main className="min-h-screen bg-slate-950 px-5 py-8 text-slate-100 sm:px-8"><div className="mx-auto max-w-6xl space-y-7">
     <header className="space-y-2"><Link href="/" className="text-sm text-cyan-300">← Dashboard</Link><p className="pt-3 text-xs font-semibold uppercase tracking-[.2em] text-cyan-300">PHASE 5 · MANUAL OUTREACH</p><h1 className="text-3xl font-semibold">Campaign outreach workflows</h1><p className="text-sm text-slate-400">Each workflow is optional and independent. Every draft requires your approval.</p></header>
