@@ -47,7 +47,6 @@ export default function Home() {
   const [ruleOperator, setRuleOperator] = useState("greater_than_or_equal");
   const [ruleValue, setRuleValue] = useState("12");
   const [ruleRequired, setRuleRequired] = useState(true);
-  const [ruleWeight, setRuleWeight] = useState(5);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -71,7 +70,7 @@ export default function Home() {
       throw new Error(detail || `Request failed (${response.status})`);
     }
     if (response.status === 204) return null;
-    return response.json();
+    return (await response.json()) as T;
   }, []);
 
   const loadBase = useCallback(async () => {
@@ -93,11 +92,11 @@ export default function Home() {
     if (!workspaceId) { setAccounts([]); setCampaigns([]); setCampaignId(""); return; }
     try {
       const [a, c] = await Promise.all([
-        request(`/api/v1/accounts?workspace_id=${encodeURIComponent(workspaceId)}`),
-        request(`/api/v1/campaigns?workspace_id=${encodeURIComponent(workspaceId)}`),
+        request<Account[]>(`/api/v1/accounts?workspace_id=${encodeURIComponent(workspaceId)}`),
+        request<Campaign[]>(`/api/v1/campaigns?workspace_id=${encodeURIComponent(workspaceId)}`),
       ]);
-      setAccounts(a as Account[]);
-      const list = c as Campaign[];
+      setAccounts(a ?? []);
+      const list = c ?? [];
       setCampaigns(list);
       setCampaignId((current) => current && list.some((item) => item.id === current) ? current : (list[0]?.id ?? ""));
     } catch { setNotice("Could not load workspace accounts/campaigns."); }
@@ -170,12 +169,14 @@ export default function Home() {
         URL.revokeObjectURL(url);
         setNotice("Workspace contacts exported into the selected sheet. Other workbook tabs were preserved.");
       } else {
-        const result = await response.json();
+        const result: unknown = await response.json();
         if (action === "preview") {
-          setWorkbookPreview(result);
-          setNotice(`Preview ready: ${result.total_rows} rows, ${result.duplicate_rows} existing profile matches.`);
+          const preview = result as WorkbookPreview;
+          setWorkbookPreview(preview);
+          setNotice(`Preview ready: ${preview.total_rows} rows, ${preview.duplicate_rows} existing profile matches.`);
         } else {
-          setNotice(`Import complete: ${result.imported} new, ${result.matched_existing} matched existing, ${result.skipped} skipped.`);
+          const imported = result as WorkbookImportResult;
+          setNotice(`Import complete: ${imported.imported} new, ${imported.matched_existing} matched existing, ${imported.skipped} skipped.`);
           setWorkbookPreview(null); await loadContacts();
         }
       }
@@ -191,10 +192,10 @@ export default function Home() {
         profile_url: contactUrl.trim(), current_role: contactRole.trim(), company: contactCompany.trim(),
         experience_months: contactExperience ? Number(contactExperience) : null,
         follow_up_at: contactFollowUp || null, stage: contactStage, source: "manual"
-      }) }) as Contact & { duplicate?: boolean };
+      }) }) as (Contact & { duplicate?: boolean }) | null;
       setContactName(""); setContactUrl(""); setContactRole(""); setContactCompany(""); setContactExperience(""); setContactFollowUp("");
       await loadContacts();
-      setNotice(response.duplicate ? "Duplicate profile found in this workspace. Existing contact shown; no second record created." : "Contact saved to local CRM.");
+      setNotice(response?.duplicate ? "Duplicate profile found in this workspace. Existing contact shown; no second record created." : "Contact saved to local CRM.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Contact save failed."); }
     finally { setBusy(false); }
   }
@@ -297,7 +298,7 @@ export default function Home() {
         <select value={contactStage} onChange={(e) => setContactStage(e.target.value)} className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm"><option value="new">New</option><option value="reviewing">Reviewing</option><option value="contacted">Contacted</option><option value="conversation">Conversation</option><option value="meeting">Meeting</option><option value="launched">Launched</option><option value="dropped">Dropped</option></select>
         <button disabled={busy || !workspaceId} className="rounded-xl bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-40">Save contact</button>
       </form>
-      <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="text-xs uppercase tracking-wide text-slate-500"><tr><th className="pb-3">Contact</th><th className="pb-3">Role / Company</th><th className="pb-3">Experience</th><th className="pb-3">Qualification</th><th className="pb-3">Stage</th><th className="pb-3">Follow-up</th></tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id} className="border-t border-white/10"><td className="py-3"><p className="font-medium">{contact.full_name}</p>{contact.profile_url && <a href={contact.profile_url} target="_blank" rel="noreferrer" className="text-xs text-cyan-300">Open profile ↗</a>}</td><td className="py-3"><p>{contact.current_role ?? "—"}</p><p className="text-xs text-slate-500">{contact.company}</p></td><td className="py-3">{contact.experience_months == null ? "Unknown" : `${contact.experience_months} mo`}</td><td className="py-3"><span className={contact.qualification_status === "qualified" ? "text-emerald-300" : contact.qualification_status === "rejected" ? "text-rose-300" : "text-amber-300"}>{contact.qualification_status}</span><p className="text-xs text-slate-500">{contact.qualification_score}% score</p></td><td className="py-3"><select value={contact.stage} onChange={(e) => void updateContactStage(contact, e.target.value)} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1"><option value="new">New</option><option value="reviewing">Reviewing</option><option value="contacted">Contacted</option><option value="conversation">Conversation</option><option value="meeting">Meeting</option><option value="launched">Launched</option><option value="dropped">Dropped</option></select></td><td className="py-3">{contact.follow_up_at || "—"}</td></tr>)}</tbody></table>{contacts.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No contacts yet. Add a contact above to start the local CRM.</p>}</div>
+      <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="text-xs uppercase tracking-wide text-slate-500"><tr><th className="pb-3">Contact</th><th className="pb-3">Role / Company</th><th className="pb-3">Experience</th><th className="pb-3">Qualification</th><th className="pb-3">Stage</th><th className="pb-3">Follow-up</th></tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id} className="border-t border-white/10"><td className="py-3"><p className="font-medium">{contact.full_name}</p>{contact.profile_url !== "" && <a href={contact.profile_url} target="_blank" rel="noreferrer" className="text-xs text-cyan-300">Open profile ↗</a>}</td><td className="py-3"><p>{contact.current_role ?? "—"}</p><p className="text-xs text-slate-500">{contact.company}</p></td><td className="py-3">{contact.experience_months == null ? "Unknown" : `${contact.experience_months} mo`}</td><td className="py-3"><span className={contact.qualification_status === "qualified" ? "text-emerald-300" : contact.qualification_status === "rejected" ? "text-rose-300" : "text-amber-300"}>{contact.qualification_status}</span><p className="text-xs text-slate-500">{contact.qualification_score}% score</p></td><td className="py-3"><select value={contact.stage} onChange={(e) => void updateContactStage(contact, e.target.value)} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1"><option value="new">New</option><option value="reviewing">Reviewing</option><option value="contacted">Contacted</option><option value="conversation">Conversation</option><option value="meeting">Meeting</option><option value="launched">Launched</option><option value="dropped">Dropped</option></select></td><td className="py-3">{contact.follow_up_at || "—"}</td></tr>)}</tbody></table>{contacts.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No contacts yet. Add a contact above to start the local CRM.</p>}</div>
     </section>
     <section id="workbook" className="rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.04] p-5">
       <h2 className="text-lg font-semibold">Excel workbook sync</h2>
