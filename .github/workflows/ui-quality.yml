@@ -1,0 +1,33 @@
+name: UI quality checks
+
+on:
+  push:
+    branches:
+      - developer/ui-professional-dashboard
+  pull_request:
+    branches:
+      - developer/ui-professional-dashboard
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: TypeScript check
+        run: pnpm typecheck
+      - name: Production build
+        run: pnpm build
