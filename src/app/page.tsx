@@ -239,7 +239,7 @@ export default function Home() {
     </nav>
     {notice && <div role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">{notice}</div>}
     <section id="overview" className="grid gap-4 sm:grid-cols-3">
-      {[["Workspaces", workspaces.length], ["Account records", accounts.length], ["Campaign drafts", campaigns.length]].map(([label, count]) => <div key={label} className="metric-card rounded-2xl border border-white/10 bg-white/[0.04] p-5"><p className="text-sm text-slate-400">{label}</p><p className="metric-value mt-2">{count}</p><p className="mt-1 text-[11px] uppercase tracking-[.14em] text-slate-500">Current workspace</p></div>)}
+      {[["Workspaces", workspaces.length], ["Account records", accounts.length], ["Campaign drafts", campaigns.length], ["Contacts", contacts.length], ["Qualified", qualifiedCount], ["Follow-ups", followUpCount]].map(([label, count]) => <div key={label} className="metric-card rounded-2xl border border-white/10 bg-white/[0.04] p-5"><p className="text-sm text-slate-400">{label}</p><p className="metric-value mt-2">{count}</p><p className="mt-1 text-[11px] uppercase tracking-[.14em] text-slate-500">Current workspace</p></div>)}
     </section>
     <section className="grid gap-5 xl:grid-cols-[1.25fr_.75fr]">
       <div className="chart-panel">
