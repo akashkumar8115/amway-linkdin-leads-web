@@ -7,6 +7,15 @@ type Account = { id: string; workspace_id: string; label: string; platform: stri
 type Campaign = { id: string; name: string; objective: string; status: string; daily_review_target: number };
 type Rule = { id: string; campaign_id: string; field: string; operator: string; value: unknown; is_required: boolean; weight: number; is_enabled: boolean };
 type Contact = { id: string; full_name: string; profile_url: string; current_role: string; company: string; experience_months: number | null; qualification_status: string; qualification_score: number; stage: string; connection_status: string; accepted_at: string | null; follow_up_at: string | null; next_action: string; notes: string };
+type WorkbookPreview = { total_rows: number; duplicate_rows: number; new_rows: number; preview: Array<Record<string, unknown>> };
+type WorkbookImportResult = { imported: number; matched_existing: number; skipped: number };
+function displayValue(value: unknown): string {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  return value == null ? "—" : JSON.stringify(value) ?? "—";
+}
+function formatRuleValue(value: unknown): string {
+  return Array.isArray(value) ? value.map(displayValue).join(", ") : displayValue(value);
+}
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 const fieldOptions = [
   ["experience_months", "Experience (months)"], ["current_role", "Current role"],
@@ -52,10 +61,10 @@ export default function Home() {
   const [contactStage, setContactStage] = useState("new");
   const [workbookFile, setWorkbookFile] = useState<File | null>(null);
   const [workbookSheet, setWorkbookSheet] = useState("Network List self");
-  const [workbookPreview, setWorkbookPreview] = useState<{ total_rows: number; duplicate_rows: number; new_rows: number; preview: Array<Record<string, unknown>> } | null>(null);
+  const [workbookPreview, setWorkbookPreview] = useState<WorkbookPreview | null>(null);
   const [workbookBusy, setWorkbookBusy] = useState(false);
 
-  const request = useCallback(async (path: string, init?: RequestInit) => {
+  const request = useCallback(async <T,>(path: string, init?: RequestInit): Promise<T | null> => {
     const response = await fetch(`${API}${path}`, { ...init, cache: "no-store", headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
     if (!response.ok) {
       const detail = await response.text();
@@ -67,9 +76,9 @@ export default function Home() {
 
   const loadBase = useCallback(async () => {
     try {
-      const [health, ws] = await Promise.all([request("/health"), request("/api/v1/workspaces")]);
+      const [health, ws] = await Promise.all([request<boolean>("/health"), request<Workspace[]>("/api/v1/workspaces")]);
       if (!health) throw new Error("API unavailable");
-      const list = ws as Workspace[];
+      const list = ws ?? [];
       setWorkspaces(list);
       setWorkspaceId((current) => current && list.some((w) => w.id === current) ? current : (list[0]?.id ?? ""));
       setApiState("online");
@@ -100,14 +109,14 @@ export default function Home() {
       const params = new URLSearchParams({ workspace_id: workspaceId });
       if (campaignId) params.set("campaign_id", campaignId);
       if (contactSearch.trim()) params.set("search", contactSearch.trim());
-      setContacts((await request(`/api/v1/contacts?${params.toString()}`)) as Contact[]);
+      setContacts((await request<Contact[]>(`/api/v1/contacts?${params.toString()}`)) ?? []);
     } catch { setNotice("Could not load CRM contacts."); }
   }, [campaignId, contactSearch, request, workspaceId]);
 
   const loadRules = useCallback(async () => {
     if (!campaignId) { setRules([]); return; }
     try {
-      setRules((await request(`/api/v1/campaigns/${campaignId}/qualification-rules`)) as Rule[]);
+      setRules((await request<Rule[]>(`/api/v1/campaigns/${campaignId}/qualification-rules`)) ?? []);
     } catch { setNotice("Could not load campaign qualification rules."); }
   }, [campaignId, request]);
 
@@ -204,7 +213,7 @@ export default function Home() {
       value = numeric;
     } else if (ruleOperator === "in") value = ruleValue.split(",").map((item) => item.trim()).filter(Boolean);
     try {
-      await request("/api/v1/qualification-rules", { method: "POST", body: JSON.stringify({ campaign_id: campaignId, field: ruleField, operator: ruleOperator, value, is_required: ruleRequired, weight: ruleWeight, is_enabled: true }) });
+      await request("/api/v1/qualification-rules", { method: "POST", body: JSON.stringify({ campaign_id: campaignId, field: ruleField, operator: ruleOperator, value, is_required: ruleRequired, weight: 5, is_enabled: true }) });
       await loadRules(); setNotice("Qualification rule added.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Rule creation failed."); }
     finally { setBusy(false); }
@@ -272,7 +281,7 @@ export default function Home() {
           <label className="flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm"><input type="checkbox" checked={ruleRequired} onChange={(e) => setRuleRequired(e.target.checked)} /> Required rule</label>
           <button disabled={busy || !campaignId} className="rounded-xl border border-cyan-300/40 px-4 py-2.5 text-sm font-semibold text-cyan-200 disabled:opacity-40">Add rule</button>
         </form>
-        <div className="mt-4 space-y-2">{rules.map((rule) => <div key={rule.id} className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/70 p-3 sm:flex-row sm:items-center"><div><p className="text-sm font-medium">{fieldOptions.find(([v]) => v === rule.field)?.[1] ?? rule.field} <span className="text-cyan-300">{rule.operator.replaceAll("_", " ")}</span> {Array.isArray(rule.value) ? rule.value.join(", ") : String(rule.value ?? "")}</p><p className="mt-1 text-xs text-slate-500">{rule.is_required ? "Required" : "Preferred"} · Weight {rule.weight}</p></div><div className="flex gap-2"><button onClick={() => void toggleRule(rule)} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs">{rule.is_enabled ? "Disable" : "Enable"}</button><button onClick={() => void deleteRule(rule)} className="rounded-lg border border-rose-400/20 px-3 py-1.5 text-xs text-rose-300">Delete</button></div></div>)}{campaignId && rules.length === 0 && <p className="rounded-xl border border-dashed border-white/10 px-4 py-6 text-center text-sm text-slate-500">No qualification rules yet.</p>}</div>
+        <div className="mt-4 space-y-2">{rules.map((rule) => <div key={rule.id} className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/70 p-3 sm:flex-row sm:items-center"><div><p className="text-sm font-medium">{fieldOptions.find(([v]) => v === rule.field)?.[1] ?? rule.field} <span className="text-cyan-300">{rule.operator.replaceAll("_", " ")}</span> {formatRuleValue(rule.value)}</p><p className="mt-1 text-xs text-slate-500">{rule.is_required ? "Required" : "Preferred"} · Weight {rule.weight}</p></div><div className="flex gap-2"><button onClick={() => void toggleRule(rule)} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs">{rule.is_enabled ? "Disable" : "Enable"}</button><button onClick={() => void deleteRule(rule)} className="rounded-lg border border-rose-400/20 px-3 py-1.5 text-xs text-rose-300">Delete</button></div></div>)}{campaignId && rules.length === 0 && <p className="rounded-xl border border-dashed border-white/10 px-4 py-6 text-center text-sm text-slate-500">No qualification rules yet.</p>}</div>
       </div>
     </section>
     <section id="contacts" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
@@ -288,7 +297,7 @@ export default function Home() {
         <select value={contactStage} onChange={(e) => setContactStage(e.target.value)} className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm"><option value="new">New</option><option value="reviewing">Reviewing</option><option value="contacted">Contacted</option><option value="conversation">Conversation</option><option value="meeting">Meeting</option><option value="launched">Launched</option><option value="dropped">Dropped</option></select>
         <button disabled={busy || !workspaceId} className="rounded-xl bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-40">Save contact</button>
       </form>
-      <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="text-xs uppercase tracking-wide text-slate-500"><tr><th className="pb-3">Contact</th><th className="pb-3">Role / Company</th><th className="pb-3">Experience</th><th className="pb-3">Qualification</th><th className="pb-3">Stage</th><th className="pb-3">Follow-up</th></tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id} className="border-t border-white/10"><td className="py-3"><p className="font-medium">{contact.full_name}</p>{contact.profile_url && <a href={contact.profile_url} target="_blank" rel="noreferrer" className="text-xs text-cyan-300">Open profile ↗</a>}</td><td className="py-3"><p>{contact.current_role || "—"}</p><p className="text-xs text-slate-500">{contact.company}</p></td><td className="py-3">{contact.experience_months == null ? "Unknown" : `${contact.experience_months} mo`}</td><td className="py-3"><span className={contact.qualification_status === "qualified" ? "text-emerald-300" : contact.qualification_status === "rejected" ? "text-rose-300" : "text-amber-300"}>{contact.qualification_status}</span><p className="text-xs text-slate-500">{contact.qualification_score}% score</p></td><td className="py-3"><select value={contact.stage} onChange={(e) => void updateContactStage(contact, e.target.value)} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1"><option value="new">New</option><option value="reviewing">Reviewing</option><option value="contacted">Contacted</option><option value="conversation">Conversation</option><option value="meeting">Meeting</option><option value="launched">Launched</option><option value="dropped">Dropped</option></select></td><td className="py-3">{contact.follow_up_at || "—"}</td></tr>)}</tbody></table>{contacts.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No contacts yet. Add a contact above to start the local CRM.</p>}</div>
+      <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="text-xs uppercase tracking-wide text-slate-500"><tr><th className="pb-3">Contact</th><th className="pb-3">Role / Company</th><th className="pb-3">Experience</th><th className="pb-3">Qualification</th><th className="pb-3">Stage</th><th className="pb-3">Follow-up</th></tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id} className="border-t border-white/10"><td className="py-3"><p className="font-medium">{contact.full_name}</p>{contact.profile_url && <a href={contact.profile_url} target="_blank" rel="noreferrer" className="text-xs text-cyan-300">Open profile ↗</a>}</td><td className="py-3"><p>{contact.current_role ?? "—"}</p><p className="text-xs text-slate-500">{contact.company}</p></td><td className="py-3">{contact.experience_months == null ? "Unknown" : `${contact.experience_months} mo`}</td><td className="py-3"><span className={contact.qualification_status === "qualified" ? "text-emerald-300" : contact.qualification_status === "rejected" ? "text-rose-300" : "text-amber-300"}>{contact.qualification_status}</span><p className="text-xs text-slate-500">{contact.qualification_score}% score</p></td><td className="py-3"><select value={contact.stage} onChange={(e) => void updateContactStage(contact, e.target.value)} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1"><option value="new">New</option><option value="reviewing">Reviewing</option><option value="contacted">Contacted</option><option value="conversation">Conversation</option><option value="meeting">Meeting</option><option value="launched">Launched</option><option value="dropped">Dropped</option></select></td><td className="py-3">{contact.follow_up_at || "—"}</td></tr>)}</tbody></table>{contacts.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No contacts yet. Add a contact above to start the local CRM.</p>}</div>
     </section>
     <section id="workbook" className="rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.04] p-5">
       <h2 className="text-lg font-semibold">Excel workbook sync</h2>
@@ -302,7 +311,7 @@ export default function Home() {
         <button disabled={workbookBusy || !workbookFile || !workspaceId || !workbookPreview} onClick={() => void workbookAction("import")} className="rounded-xl bg-cyan-300 px-4 py-2 text-sm font-semibold text-slate-950 disabled:opacity-40">Import into CRM</button>
         <button disabled={workbookBusy || !workbookFile || !workspaceId} onClick={() => void workbookAction("export")} className="rounded-xl border border-cyan-300/30 px-4 py-2 text-sm text-cyan-200 disabled:opacity-40">Export workspace to workbook</button>
       </div>
-      {workbookPreview && <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/60 p-4"><p className="text-sm font-medium">Preview: {workbookPreview.total_rows} rows</p><p className="mt-1 text-xs text-slate-400">{workbookPreview.new_rows} new · {workbookPreview.duplicate_rows} matching existing LinkedIn profiles</p><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><tbody>{workbookPreview.preview.slice(0,8).map((row,index)=><tr key={index} className="border-t border-white/10"><td className="py-2">{String(row.full_name ?? "—")}</td><td className="py-2">{String(row.current_role ?? "—")}</td><td className="py-2">{row.duplicate_in_crm ? "Existing match" : "New"}</td></tr>)}</tbody></table></div></div>}
+      {workbookPreview && <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/60 p-4"><p className="text-sm font-medium">Preview: {workbookPreview.total_rows} rows</p><p className="mt-1 text-xs text-slate-400">{workbookPreview.new_rows} new · {workbookPreview.duplicate_rows} matching existing LinkedIn profiles</p><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><tbody>{workbookPreview.preview.slice(0,8).map((row,index)=><tr key={index} className="border-t border-white/10"><td className="py-2">{displayValue(row.full_name)}</td><td className="py-2">{displayValue(row.current_role)}</td><td className="py-2">{row.duplicate_in_crm ? "Existing match" : "New"}</td></tr>)}</tbody></table></div></div>}
       <p className="mt-3 text-xs leading-5 text-slate-500">Import only fills blank fields on matched records; it does not overwrite existing reviewed values. Export uses the uploaded workbook as a template and writes only the selected worksheet. Keep a backup before importing or exporting.</p>
     </section>
     <footer className="pb-6 text-xs leading-5 text-slate-500">Local-first network operations · Workspace data stays isolated · LinkedIn actions remain manual and user-controlled.</footer>
