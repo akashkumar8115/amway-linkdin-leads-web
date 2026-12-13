@@ -6,6 +6,7 @@ type Workspace = { id: string; name: string; description: string; status: string
 type Account = { id: string; workspace_id: string; label: string; platform: string; profile_identifier: string; status: string };
 type Campaign = { id: string; name: string; objective: string; status: string; daily_review_target: number };
 type Rule = { id: string; campaign_id: string; field: string; operator: string; value: unknown; is_required: boolean; weight: number; is_enabled: boolean };
+type Contact = { id: string; full_name: string; profile_url: string; current_role: string; company: string; experience_months: number | null; qualification_status: string; qualification_score: number; stage: string; connection_status: string; accepted_at: string | null; follow_up_at: string | null; next_action: string; notes: string };
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 const fieldOptions = [
   ["experience_months", "Experience (months)"], ["current_role", "Current role"],
@@ -40,6 +41,15 @@ export default function Home() {
   const [ruleWeight, setRuleWeight] = useState(5);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [contactName, setContactName] = useState("");
+  const [contactUrl, setContactUrl] = useState("");
+  const [contactRole, setContactRole] = useState("");
+  const [contactCompany, setContactCompany] = useState("");
+  const [contactExperience, setContactExperience] = useState("");
+  const [contactFollowUp, setContactFollowUp] = useState("");
+  const [contactSearch, setContactSearch] = useState("");
+  const [contactStage, setContactStage] = useState("new");
 
   const request = useCallback(async (path: string, init?: RequestInit) => {
     const response = await fetch(`${API}${path}`, { ...init, cache: "no-store", headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
@@ -80,6 +90,16 @@ export default function Home() {
     } catch { setNotice("Could not load workspace accounts/campaigns."); }
   }, [request, workspaceId]);
 
+  const loadContacts = useCallback(async () => {
+    if (!workspaceId) { setContacts([]); return; }
+    try {
+      const params = new URLSearchParams({ workspace_id: workspaceId });
+      if (campaignId) params.set("campaign_id", campaignId);
+      if (contactSearch.trim()) params.set("search", contactSearch.trim());
+      setContacts((await request(`/api/v1/contacts?${params.toString()}`)) as Contact[]);
+    } catch { setNotice("Could not load CRM contacts."); }
+  }, [campaignId, contactSearch, request, workspaceId]);
+
   const loadRules = useCallback(async () => {
     if (!campaignId) { setRules([]); return; }
     try {
@@ -90,6 +110,7 @@ export default function Home() {
   useEffect(() => { void loadBase(); }, [loadBase]);
   useEffect(() => { void loadWorkspaceData(); }, [loadWorkspaceData]);
   useEffect(() => { void loadRules(); }, [loadRules]);
+  useEffect(() => { void loadContacts(); }, [loadContacts]);
 
   async function submitWorkspace(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true);
@@ -116,6 +137,27 @@ export default function Home() {
       setCampaignName(""); await loadWorkspaceData(); setNotice("Campaign created as draft.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Campaign creation failed."); }
     finally { setBusy(false); }
+  }
+
+  async function submitContact(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); if (!workspaceId) return; setBusy(true);
+    try {
+      const response = await request("/api/v1/contacts", { method: "POST", body: JSON.stringify({
+        workspace_id: workspaceId, campaign_id: campaignId || null, full_name: contactName.trim(),
+        profile_url: contactUrl.trim(), current_role: contactRole.trim(), company: contactCompany.trim(),
+        experience_months: contactExperience ? Number(contactExperience) : null,
+        follow_up_at: contactFollowUp || null, stage: contactStage, source: "manual"
+      }) }) as Contact & { duplicate?: boolean };
+      setContactName(""); setContactUrl(""); setContactRole(""); setContactCompany(""); setContactExperience(""); setContactFollowUp("");
+      await loadContacts();
+      setNotice(response.duplicate ? "Duplicate profile found in this workspace. Existing contact shown; no second record created." : "Contact saved to local CRM.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Contact save failed."); }
+    finally { setBusy(false); }
+  }
+
+  async function updateContactStage(contact: Contact, stage: string) {
+    try { await request(`/api/v1/contacts/${contact.id}`, { method: "PATCH", body: JSON.stringify({ stage }) }); await loadContacts(); }
+    catch (error) { setNotice(error instanceof Error ? error.message : "Contact update failed."); }
   }
 
   async function submitRule(e: FormEvent<HTMLFormElement>) {
@@ -148,7 +190,7 @@ export default function Home() {
 
   return <main className="min-h-screen bg-slate-950 text-slate-100"><div className="mx-auto flex max-w-7xl flex-col gap-7 px-5 py-8 sm:px-8">
     <header className="flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-center">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-300">Personal workspace · Phase 2</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Network Control Center</h1><p className="mt-2 text-sm text-slate-400">Manage company workspaces, account records and flexible audience criteria.</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-300">Personal workspace · Phase 3</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Network Control Center</h1><p className="mt-2 text-sm text-slate-400">Manage company workspaces, account records and flexible audience criteria.</p></div>
       <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm"><span className={`h-2.5 w-2.5 rounded-full ${apiState === "online" ? "bg-emerald-400" : apiState === "offline" ? "bg-rose-400" : "bg-amber-300"}`} />API {apiState}<button onClick={() => void loadBase()} className="ml-2 text-cyan-300">Refresh</button></div>
     </header>
     {notice && <div role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">{notice}</div>}
@@ -177,6 +219,21 @@ export default function Home() {
         <div className="mt-4 space-y-2">{rules.map((rule) => <div key={rule.id} className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/70 p-3 sm:flex-row sm:items-center"><div><p className="text-sm font-medium">{fieldOptions.find(([v]) => v === rule.field)?.[1] ?? rule.field} <span className="text-cyan-300">{rule.operator.replaceAll("_", " ")}</span> {Array.isArray(rule.value) ? rule.value.join(", ") : String(rule.value ?? "")}</p><p className="mt-1 text-xs text-slate-500">{rule.is_required ? "Required" : "Preferred"} · Weight {rule.weight}</p></div><div className="flex gap-2"><button onClick={() => void toggleRule(rule)} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs">{rule.is_enabled ? "Disable" : "Enable"}</button><button onClick={() => void deleteRule(rule)} className="rounded-lg border border-rose-400/20 px-3 py-1.5 text-xs text-rose-300">Delete</button></div></div>)}{campaignId && rules.length === 0 && <p className="rounded-xl border border-dashed border-white/10 px-4 py-6 text-center text-sm text-slate-500">No qualification rules yet.</p>}</div>
       </div>
     </section>
-    <footer className="pb-6 text-xs leading-5 text-slate-500">Phase 2 adds account records and configurable criteria. It does not connect live LinkedIn sessions, retrieve private message history or send connection requests/messages. External actions remain under your direct control.</footer>
+    <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h2 className="text-lg font-semibold">Local contact CRM</h2><p className="mt-1 text-sm text-slate-400">Workspace-scoped contacts, duplicate URL detection and rule-based qualification.</p></div>
+      <input value={contactSearch} onChange={(e) => setContactSearch(e.target.value)} placeholder="Search name, role, company..." className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm" /></div>
+      <form onSubmit={submitContact} className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <input value={contactName} onChange={(e) => setContactName(e.target.value)} required placeholder="Full name *" className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm" />
+        <input value={contactUrl} onChange={(e) => setContactUrl(e.target.value)} placeholder="LinkedIn profile URL" className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm" />
+        <input value={contactRole} onChange={(e) => setContactRole(e.target.value)} placeholder="Current role" className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm" />
+        <input value={contactCompany} onChange={(e) => setContactCompany(e.target.value)} placeholder="Company" className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm" />
+        <input type="number" min="0" max="1200" value={contactExperience} onChange={(e) => setContactExperience(e.target.value)} placeholder="Experience (months)" className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm" />
+        <input type="date" value={contactFollowUp} onChange={(e) => setContactFollowUp(e.target.value)} className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm" />
+        <select value={contactStage} onChange={(e) => setContactStage(e.target.value)} className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm"><option value="new">New</option><option value="reviewing">Reviewing</option><option value="contacted">Contacted</option><option value="conversation">Conversation</option><option value="meeting">Meeting</option><option value="launched">Launched</option><option value="dropped">Dropped</option></select>
+        <button disabled={busy || !workspaceId} className="rounded-xl bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-40">Save contact</button>
+      </form>
+      <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="text-xs uppercase tracking-wide text-slate-500"><tr><th className="pb-3">Contact</th><th className="pb-3">Role / Company</th><th className="pb-3">Experience</th><th className="pb-3">Qualification</th><th className="pb-3">Stage</th><th className="pb-3">Follow-up</th></tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id} className="border-t border-white/10"><td className="py-3"><p className="font-medium">{contact.full_name}</p>{contact.profile_url && <a href={contact.profile_url} target="_blank" rel="noreferrer" className="text-xs text-cyan-300">Open profile ↗</a>}</td><td className="py-3"><p>{contact.current_role || "—"}</p><p className="text-xs text-slate-500">{contact.company}</p></td><td className="py-3">{contact.experience_months == null ? "Unknown" : `${contact.experience_months} mo`}</td><td className="py-3"><span className={contact.qualification_status === "qualified" ? "text-emerald-300" : contact.qualification_status === "rejected" ? "text-rose-300" : "text-amber-300"}>{contact.qualification_status}</span><p className="text-xs text-slate-500">{contact.qualification_score}% score</p></td><td className="py-3"><select value={contact.stage} onChange={(e) => void updateContactStage(contact, e.target.value)} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1"><option value="new">New</option><option value="reviewing">Reviewing</option><option value="contacted">Contacted</option><option value="conversation">Conversation</option><option value="meeting">Meeting</option><option value="launched">Launched</option><option value="dropped">Dropped</option></select></td><td className="py-3">{contact.follow_up_at || "—"}</td></tr>)}</tbody></table>{contacts.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No contacts yet. Add a contact above to start the local CRM.</p>}</div>
+    </section>
+    <footer className="pb-6 text-xs leading-5 text-slate-500">Phase 3 adds local CRM records and basic qualification scoring. LinkedIn profile review and all external connection/message actions remain manual and user-controlled. Workbook import/export is planned for the next phase.</footer>
   </div></main>;
 }
