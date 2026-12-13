@@ -6,8 +6,8 @@ import { Geist } from "next/font/google";
 import { TRPCReactProvider } from "@/trpc/react";
 
 export const metadata: Metadata = {
-  title: "Network Control Center",
-  description: "Local-first personal network and workflow management.",
+  title: "Network OS | Relationship Dashboard",
+  description: "A local-first workspace for relationship management, qualification and outreach operations.",
   icons: [{ rel: "icon", url: "/favicon.ico" }],
 };
 
