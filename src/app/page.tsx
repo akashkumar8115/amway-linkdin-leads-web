@@ -50,6 +50,10 @@ export default function Home() {
   const [contactFollowUp, setContactFollowUp] = useState("");
   const [contactSearch, setContactSearch] = useState("");
   const [contactStage, setContactStage] = useState("new");
+  const [workbookFile, setWorkbookFile] = useState<File | null>(null);
+  const [workbookSheet, setWorkbookSheet] = useState("Network List self");
+  const [workbookPreview, setWorkbookPreview] = useState<{ total_rows: number; duplicate_rows: number; new_rows: number; preview: Array<Record<string, unknown>> } | null>(null);
+  const [workbookBusy, setWorkbookBusy] = useState(false);
 
   const request = useCallback(async (path: string, init?: RequestInit) => {
     const response = await fetch(`${API}${path}`, { ...init, cache: "no-store", headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
@@ -137,6 +141,37 @@ export default function Home() {
       setCampaignName(""); await loadWorkspaceData(); setNotice("Campaign created as draft.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Campaign creation failed."); }
     finally { setBusy(false); }
+  }
+
+  async function workbookAction(action: "preview" | "import" | "export") {
+    if (!workspaceId || !workbookFile || !workbookSheet.trim()) { setNotice("Select a workspace, .xlsx workbook and worksheet name first."); return; }
+    setWorkbookBusy(true);
+    try {
+      const body = new FormData();
+      body.append("workspace_id", workspaceId);
+      body.append("sheet_name", workbookSheet.trim());
+      body.append("file", workbookFile);
+      if (campaignId) body.append("campaign_id", campaignId);
+      const response = await fetch(`${API}/api/v1/workbooks/${action}`, { method: "POST", body, cache: "no-store" });
+      if (!response.ok) throw new Error(await response.text() || `Workbook ${action} failed`);
+      if (action === "export") {
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a"); anchor.href = url; anchor.download = "network_contacts_export.xlsx"; anchor.click();
+        URL.revokeObjectURL(url);
+        setNotice("Workspace contacts exported into the selected sheet. Other workbook tabs were preserved.");
+      } else {
+        const result = await response.json();
+        if (action === "preview") {
+          setWorkbookPreview(result);
+          setNotice(`Preview ready: ${result.total_rows} rows, ${result.duplicate_rows} existing profile matches.`);
+        } else {
+          setNotice(`Import complete: ${result.imported} new, ${result.matched_existing} matched existing, ${result.skipped} skipped.`);
+          setWorkbookPreview(null); await loadContacts();
+        }
+      }
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Workbook operation failed."); }
+    finally { setWorkbookBusy(false); }
   }
 
   async function submitContact(e: FormEvent<HTMLFormElement>) {
@@ -234,6 +269,21 @@ export default function Home() {
       </form>
       <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="text-xs uppercase tracking-wide text-slate-500"><tr><th className="pb-3">Contact</th><th className="pb-3">Role / Company</th><th className="pb-3">Experience</th><th className="pb-3">Qualification</th><th className="pb-3">Stage</th><th className="pb-3">Follow-up</th></tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id} className="border-t border-white/10"><td className="py-3"><p className="font-medium">{contact.full_name}</p>{contact.profile_url && <a href={contact.profile_url} target="_blank" rel="noreferrer" className="text-xs text-cyan-300">Open profile ↗</a>}</td><td className="py-3"><p>{contact.current_role || "—"}</p><p className="text-xs text-slate-500">{contact.company}</p></td><td className="py-3">{contact.experience_months == null ? "Unknown" : `${contact.experience_months} mo`}</td><td className="py-3"><span className={contact.qualification_status === "qualified" ? "text-emerald-300" : contact.qualification_status === "rejected" ? "text-rose-300" : "text-amber-300"}>{contact.qualification_status}</span><p className="text-xs text-slate-500">{contact.qualification_score}% score</p></td><td className="py-3"><select value={contact.stage} onChange={(e) => void updateContactStage(contact, e.target.value)} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1"><option value="new">New</option><option value="reviewing">Reviewing</option><option value="contacted">Contacted</option><option value="conversation">Conversation</option><option value="meeting">Meeting</option><option value="launched">Launched</option><option value="dropped">Dropped</option></select></td><td className="py-3">{contact.follow_up_at || "—"}</td></tr>)}</tbody></table>{contacts.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No contacts yet. Add a contact above to start the local CRM.</p>}</div>
     </section>
-    <footer className="pb-6 text-xs leading-5 text-slate-500">Phase 3 adds local CRM records and basic qualification scoring. LinkedIn profile review and all external connection/message actions remain manual and user-controlled. Workbook import/export is planned for the next phase.</footer>
+    <section className="rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.04] p-5">
+      <h2 className="text-lg font-semibold">Excel workbook sync</h2>
+      <p className="mt-1 text-sm text-slate-400">Import/export the selected workspace sheet. Upload your workbook from your computer; the server processes it locally.</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="text-xs text-slate-400">Workbook (.xlsx)<input type="file" accept=".xlsx" onChange={(e) => { setWorkbookFile(e.target.files?.[0] ?? null); setWorkbookPreview(null); }} className="mt-2 block w-full rounded-xl border border-white/10 bg-slate-900 p-2 text-sm text-slate-200" /></label>
+        <label className="text-xs text-slate-400">Worksheet name<input value={workbookSheet} onChange={(e) => setWorkbookSheet(e.target.value)} placeholder="Network List self" className="mt-2 block w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm text-slate-200" /></label>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button disabled={workbookBusy || !workbookFile || !workspaceId} onClick={() => void workbookAction("preview")} className="rounded-xl border border-white/15 px-4 py-2 text-sm disabled:opacity-40">{workbookBusy ? "Working..." : "Preview workbook"}</button>
+        <button disabled={workbookBusy || !workbookFile || !workspaceId || !workbookPreview} onClick={() => void workbookAction("import")} className="rounded-xl bg-cyan-300 px-4 py-2 text-sm font-semibold text-slate-950 disabled:opacity-40">Import into CRM</button>
+        <button disabled={workbookBusy || !workbookFile || !workspaceId} onClick={() => void workbookAction("export")} className="rounded-xl border border-cyan-300/30 px-4 py-2 text-sm text-cyan-200 disabled:opacity-40">Export workspace to workbook</button>
+      </div>
+      {workbookPreview && <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/60 p-4"><p className="text-sm font-medium">Preview: {workbookPreview.total_rows} rows</p><p className="mt-1 text-xs text-slate-400">{workbookPreview.new_rows} new · {workbookPreview.duplicate_rows} matching existing LinkedIn profiles</p><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><tbody>{workbookPreview.preview.slice(0,8).map((row,index)=><tr key={index} className="border-t border-white/10"><td className="py-2">{String(row.full_name ?? "—")}</td><td className="py-2">{String(row.current_role ?? "—")}</td><td className="py-2">{row.duplicate_in_crm ? "Existing match" : "New"}</td></tr>)}</tbody></table></div></div>}
+      <p className="mt-3 text-xs leading-5 text-slate-500">Import only fills blank fields on matched records; it does not overwrite existing reviewed values. Export uses the uploaded workbook as a template and writes only the selected worksheet. Keep a backup before importing or exporting.</p>
+    </section>
+    <footer className="pb-6 text-xs leading-5 text-slate-500">Phase 4 adds workbook preview, local import and selected-sheet export. LinkedIn actions remain manual and user-controlled.</footer>
   </div></main>;
 }
