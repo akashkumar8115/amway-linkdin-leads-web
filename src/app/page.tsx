@@ -223,14 +223,35 @@ export default function Home() {
     catch (error) { setNotice(error instanceof Error ? error.message : "Rule deletion failed."); }
   }
 
-  return <main className="min-h-screen bg-slate-950 text-slate-100"><div className="mx-auto flex max-w-7xl flex-col gap-7 px-5 py-8 sm:px-8">
-    <header className="flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-center">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-300">Personal workspace · Phase 3</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Network Control Center</h1><p className="mt-2 text-sm text-slate-400">Manage company workspaces, account records and flexible audience criteria.</p></div>
+  const stageOrder = ["new", "reviewing", "contacted", "conversation", "meeting", "launched"];
+  const stageStats = stageOrder.map((stage) => ({ stage, count: contacts.filter((contact) => contact.stage === stage).length }));
+  const maxStageCount = Math.max(1, ...stageStats.map((item) => item.count));
+  const qualifiedCount = contacts.filter((contact) => contact.qualification_status === "qualified").length;
+  const followUpCount = contacts.filter((contact) => Boolean(contact.follow_up_at)).length;
+
+  return <main className="dashboard-shell min-h-screen bg-slate-950 text-slate-100"><div className="dashboard-content mx-auto flex max-w-7xl flex-col gap-7 px-5 py-8 sm:px-8">
+    <header className="dashboard-header flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-center">
+      <div><p className="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-300">PERSONAL WORKSPACE · NETWORK OPERATIONS</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Network Control Center</h1><p className="mt-2 text-sm text-slate-400">A focused command center for your workspaces, outreach pipeline and relationship data.</p></div>
       <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm"><span className={`h-2.5 w-2.5 rounded-full ${apiState === "online" ? "bg-emerald-400" : apiState === "offline" ? "bg-rose-400" : "bg-amber-300"}`} />API {apiState}<button onClick={() => void loadBase()} className="ml-2 text-cyan-300">Refresh</button></div>
     </header>
+    <nav className="dashboard-nav" aria-label="Dashboard navigation">
+      <a href="#overview">Overview</a><a href="#workspace">Workspaces</a><a href="#campaigns">Campaigns</a><a href="#contacts">Contact CRM</a><a href="#workbook">Workbook</a>
+    </nav>
     {notice && <div role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">{notice}</div>}
-    <section className="grid gap-4 sm:grid-cols-3">
-      {[["Workspaces", workspaces.length], ["Account records", accounts.length], ["Campaign drafts", campaigns.length]].map(([label, count]) => <div key={label} className="rounded-2xl border border-white/10 bg-white/[0.04] p-5"><p className="text-sm text-slate-400">{label}</p><p className="mt-2 text-3xl font-semibold">{count}</p></div>)}
+    <section id="overview" className="grid gap-4 sm:grid-cols-3">
+      {[["Workspaces", workspaces.length], ["Account records", accounts.length], ["Campaign drafts", campaigns.length]].map(([label, count]) => <div key={label} className="metric-card rounded-2xl border border-white/10 bg-white/[0.04] p-5"><p className="text-sm text-slate-400">{label}</p><p className="metric-value mt-2">{count}</p><p className="mt-1 text-[11px] uppercase tracking-[.14em] text-slate-500">Current workspace</p></div>)}
+    </section>
+    <section className="grid gap-5 xl:grid-cols-[1.25fr_.75fr]">
+      <div className="chart-panel">
+        <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[.18em] text-indigo-300">Pipeline analytics</p><h2 className="mt-2 text-lg font-semibold">Contacts by stage</h2><p className="mt-1 text-xs text-slate-500">Live distribution from your selected workspace and campaign.</p></div><span className="rounded-full border border-indigo-300/20 bg-indigo-300/10 px-3 py-1 text-xs text-indigo-200">{contacts.length} total</span></div>
+        <div className="chart-bars">{stageStats.map((item) => <div className="chart-bar-wrap" key={item.stage}><span className="text-xs font-semibold text-slate-300">{item.count}</span><div className="chart-bar" style={{height: (Math.max(5, item.count / maxStageCount * 100)) + "%"}}/><span className="chart-label">{item.stage}</span></div>)}</div>
+      </div>
+      <div className="chart-panel">
+        <p className="text-xs font-semibold uppercase tracking-[.18em] text-teal-300">Workspace health</p><h2 className="mt-2 text-lg font-semibold">Qualification snapshot</h2><p className="mt-1 text-xs text-slate-500">Based on contacts currently loaded in this view.</p>
+        <div className="mt-6 flex items-end justify-between"><span className="text-sm text-slate-400">Qualified contacts</span><strong className="text-2xl">{qualifiedCount}<span className="ml-1 text-sm font-normal text-slate-500">/ {contacts.length}</span></strong></div>
+        <div className="status-track mt-3"><div className="status-fill" style={{width: (contacts.length ? qualifiedCount / contacts.length * 100 : 0) + "%"}}/></div>
+        <div className="mt-6 grid grid-cols-2 gap-3"><div className="rounded-xl border border-white/10 bg-white/[.025] p-3"><p className="text-xs text-slate-500">Follow-ups set</p><p className="mt-1 text-xl font-semibold">{followUpCount}</p></div><div className="rounded-xl border border-white/10 bg-white/[.025] p-3"><p className="text-xs text-slate-500">Active stages</p><p className="mt-1 text-xl font-semibold">{stageStats.filter((item) => item.count > 0).length}</p></div></div>
+      </div>
     </section>
     <section className="grid gap-6 lg:grid-cols-2">
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5"><h2 className="text-lg font-semibold">Create workspace</h2><p className="mt-1 text-sm text-slate-400">Keep Amway, SKDS, INTOPIE and personal projects separate.</p>
@@ -241,7 +262,7 @@ export default function Home() {
         <div className="mt-4 space-y-2">{accounts.map((a) => <div key={a.id} className="rounded-xl border border-white/10 bg-slate-900/70 px-3 py-3"><p className="text-sm font-medium">{a.label}</p><p className="mt-1 break-all text-xs text-slate-500">{a.profile_identifier || "No profile reference"} · {a.status}</p></div>)}{accounts.length === 0 && <p className="text-xs text-slate-500">No account records in this workspace.</p>}</div>
       </div>
     </section>
-    <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-5"><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h2 className="text-lg font-semibold">Campaign builder</h2><p className="mt-1 text-sm text-slate-400">Create a campaign, then add your own qualification rules.</p></div><select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm"><option value="">Choose campaign</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+    <section id="campaigns" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5"><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h2 className="text-lg font-semibold">Campaign builder</h2><p className="mt-1 text-sm text-slate-400">Create a campaign, then add your own qualification rules.</p></div><select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm"><option value="">Choose campaign</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
       <form onSubmit={submitCampaign} className="mt-4 grid gap-3 sm:grid-cols-[1fr_140px_auto]"><input value={campaignName} onChange={(e) => setCampaignName(e.target.value)} required maxLength={120} placeholder="Campaign name" className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm" /><input type="number" min={1} max={500} value={target} onChange={(e) => setTarget(Number(e.target.value))} className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm" /><button disabled={busy || !workspaceId} className="rounded-xl bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-40">Create draft</button></form>
       <div className="mt-6 border-t border-white/10 pt-5"><h3 className="font-semibold">Audience qualification rules</h3><p className="mt-1 text-xs text-slate-500">Examples: experience at least 12 months, current role contains Manager, industry equals IT. Rules are saved as configuration; automated profile scoring is a later phase.</p>
         <form onSubmit={submitRule} className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
@@ -254,7 +275,7 @@ export default function Home() {
         <div className="mt-4 space-y-2">{rules.map((rule) => <div key={rule.id} className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/70 p-3 sm:flex-row sm:items-center"><div><p className="text-sm font-medium">{fieldOptions.find(([v]) => v === rule.field)?.[1] ?? rule.field} <span className="text-cyan-300">{rule.operator.replaceAll("_", " ")}</span> {Array.isArray(rule.value) ? rule.value.join(", ") : String(rule.value ?? "")}</p><p className="mt-1 text-xs text-slate-500">{rule.is_required ? "Required" : "Preferred"} · Weight {rule.weight}</p></div><div className="flex gap-2"><button onClick={() => void toggleRule(rule)} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs">{rule.is_enabled ? "Disable" : "Enable"}</button><button onClick={() => void deleteRule(rule)} className="rounded-lg border border-rose-400/20 px-3 py-1.5 text-xs text-rose-300">Delete</button></div></div>)}{campaignId && rules.length === 0 && <p className="rounded-xl border border-dashed border-white/10 px-4 py-6 text-center text-sm text-slate-500">No qualification rules yet.</p>}</div>
       </div>
     </section>
-    <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+    <section id="contacts" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h2 className="text-lg font-semibold">Local contact CRM</h2><p className="mt-1 text-sm text-slate-400">Workspace-scoped contacts, duplicate URL detection and rule-based qualification.</p></div>
       <input value={contactSearch} onChange={(e) => setContactSearch(e.target.value)} placeholder="Search name, role, company..." className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm" /></div>
       <form onSubmit={submitContact} className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -269,7 +290,7 @@ export default function Home() {
       </form>
       <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="text-xs uppercase tracking-wide text-slate-500"><tr><th className="pb-3">Contact</th><th className="pb-3">Role / Company</th><th className="pb-3">Experience</th><th className="pb-3">Qualification</th><th className="pb-3">Stage</th><th className="pb-3">Follow-up</th></tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id} className="border-t border-white/10"><td className="py-3"><p className="font-medium">{contact.full_name}</p>{contact.profile_url && <a href={contact.profile_url} target="_blank" rel="noreferrer" className="text-xs text-cyan-300">Open profile ↗</a>}</td><td className="py-3"><p>{contact.current_role || "—"}</p><p className="text-xs text-slate-500">{contact.company}</p></td><td className="py-3">{contact.experience_months == null ? "Unknown" : `${contact.experience_months} mo`}</td><td className="py-3"><span className={contact.qualification_status === "qualified" ? "text-emerald-300" : contact.qualification_status === "rejected" ? "text-rose-300" : "text-amber-300"}>{contact.qualification_status}</span><p className="text-xs text-slate-500">{contact.qualification_score}% score</p></td><td className="py-3"><select value={contact.stage} onChange={(e) => void updateContactStage(contact, e.target.value)} className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1"><option value="new">New</option><option value="reviewing">Reviewing</option><option value="contacted">Contacted</option><option value="conversation">Conversation</option><option value="meeting">Meeting</option><option value="launched">Launched</option><option value="dropped">Dropped</option></select></td><td className="py-3">{contact.follow_up_at || "—"}</td></tr>)}</tbody></table>{contacts.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No contacts yet. Add a contact above to start the local CRM.</p>}</div>
     </section>
-    <section className="rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.04] p-5">
+    <section id="workbook" className="rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.04] p-5">
       <h2 className="text-lg font-semibold">Excel workbook sync</h2>
       <p className="mt-1 text-sm text-slate-400">Import/export the selected workspace sheet. Upload your workbook from your computer; the server processes it locally.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -284,6 +305,6 @@ export default function Home() {
       {workbookPreview && <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/60 p-4"><p className="text-sm font-medium">Preview: {workbookPreview.total_rows} rows</p><p className="mt-1 text-xs text-slate-400">{workbookPreview.new_rows} new · {workbookPreview.duplicate_rows} matching existing LinkedIn profiles</p><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><tbody>{workbookPreview.preview.slice(0,8).map((row,index)=><tr key={index} className="border-t border-white/10"><td className="py-2">{String(row.full_name ?? "—")}</td><td className="py-2">{String(row.current_role ?? "—")}</td><td className="py-2">{row.duplicate_in_crm ? "Existing match" : "New"}</td></tr>)}</tbody></table></div></div>}
       <p className="mt-3 text-xs leading-5 text-slate-500">Import only fills blank fields on matched records; it does not overwrite existing reviewed values. Export uses the uploaded workbook as a template and writes only the selected worksheet. Keep a backup before importing or exporting.</p>
     </section>
-    <footer className="pb-6 text-xs leading-5 text-slate-500">Phase 4 adds workbook preview, local import and selected-sheet export. LinkedIn actions remain manual and user-controlled.</footer>
+    <footer className="pb-6 text-xs leading-5 text-slate-500">Local-first network operations · Workspace data stays isolated · LinkedIn actions remain manual and user-controlled.</footer>
   </div></main>;
 }
