@@ -6,7 +6,7 @@ on:
       - developer/ui-professional-dashboard
   pull_request:
     branches:
-      - developer/ui-professional-dashboard
+      - developer/phase-4-workbook-outreach
 
 permissions:
   contents: read
